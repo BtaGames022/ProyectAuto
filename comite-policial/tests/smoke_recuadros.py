@@ -70,23 +70,48 @@ assert a.rv_tipo.get() == "Operativo con incautación de especies"
 a.rv_tipo.set("  "); a._rec_tipo_escrito()
 assert a.rv_tipo.get().strip() in TIPOS_RECUADRO
 a.recuadros.pop()
-# Cuadro único de Detalle: formato fijo protege rótulos; tipo manual permite edición libre
+# Cuadro único de Detalle: edición libre también en los tipos del catálogo
 a._rec_nuevo(); a.update()
-assert not a._rec_det_libre
+assert a._rec_det_libre
 assert "Fecha" in a._rec_widgets and a._rec_widgets["Fecha"][0].winfo_class() == "Entry"
 assert a._rec_texto.winfo_class() == "Text"
-texto_fijo = a._rec_texto.get("1.0", "end-1c")
-assert texto_fijo.startswith("Lugar:")
-# Intento de borrar el rótulo "Lugar:" en un tipo predefinido -> se restaura
-a._rec_texto.delete("1.0", "1.6")
-a._rec_texto.edit_modified(True)
-a._rec_det_modificado()
-assert a._rec_texto.get("1.0", "end-1c").startswith("Lugar:")
-# Escribir después del rótulo sí se conserva
-a._rec_texto.insert("1.7", "Av. Alemania 123")
+texto_tipo = a._rec_texto.get("1.0", "end-1c")
+assert texto_tipo.startswith("Lugar:")
+# Escribir después del rótulo
+a._rec_texto.insert("1.6", " Av. Alemania 123")
 a._rec_texto.edit_modified(True)
 a._rec_det_modificado()
 assert a._rec_valores_campos()["Lugar"] == "Av. Alemania 123"
+# Un rótulo nuevo escrito a mano es un campo propio, no parte del anterior
+a._rec_texto.insert("end", "\n\nVictima: N.N., 30 años")
+a._rec_texto.edit_modified(True)
+a._rec_det_modificado()
+campos = a._rec_valores_campos()
+assert campos["Victima"] == "N.N., 30 años", campos
+assert not campos["Resultados"], campos
+assert [e for e, _ in a._rec_defs_actuales()][-1] == "Victima"
+par = parrafos_derecha(a._rec_leer_form())
+assert par[-1] == [("Victima: ", True), ("N.N., 30 años", False)], par
+# Borrar un rótulo del tipo lo quita de verdad (del cuadro y de la vista previa)
+ini = a._rec_texto.search("Diligencias:", "1.0")
+a._rec_texto.delete(ini, ini + " lineend")
+a._rec_texto.edit_modified(True)
+a._rec_det_modificado()
+assert "Diligencias" not in a._rec_valores_campos()
+assert "Diligencias" not in [e for e, _ in a._rec_defs_actuales()]
+# Sobrescribir un rótulo del tipo por otro
+ini = a._rec_texto.search("Resultados:", "1.0")
+a._rec_texto.delete(ini, ini + " lineend")
+a._rec_texto.insert(ini, "Especies: 01 teléfono")
+a._rec_texto.edit_modified(True)
+a._rec_det_modificado()
+campos = a._rec_valores_campos()
+assert "Resultados" not in campos and campos["Especies"] == "01 teléfono", campos
+# El formato por defecto del tipo no se tocó: al volver a elegirlo, vuelve entero
+a._rec_nuevo(); a.update()
+assert [e for e, _ in TIPOS_RECUADRO["Otro (Formato Libre)"]] == [
+    "Fecha", "Lugar", "Diligencias", "Resultados"]
+assert a._rec_texto.get("1.0", "end-1c") == texto_tipo
 
 # Tipo nuevo manual -> permite reemplazar todo el recuadro de texto libremente
 a.rv_unidad.set("Brigada de Prueba")

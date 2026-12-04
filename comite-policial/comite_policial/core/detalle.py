@@ -1,12 +1,15 @@
 """Texto del recuadro (columna derecha) como un solo cuadro, igual que en el Word.
 
-Dos formas de editarlo:
-  • fijo  (tipos de fábrica): los rótulos («Lugar:», «Hechos:» …) quedan en negrita y
-    no se pueden borrar ni mover; solo se escribe a continuación de cada uno.
-  • libre (tipos escritos a mano, los incorporados desde un informe y los
-    «importados»): todo el cuadro es editable; una línea «Rótulo: texto» define un
-    campo en negrita.
-La fecha va aparte (campo con botón de calendario) en ambos casos.
+El cuadro siempre es de **edición libre**: se puede escribir, cambiar o borrar
+cualquier rótulo, también los que trae el tipo de procedimiento. Una línea
+«Rótulo: texto» define un campo en negrita; borrar esa línea borra el campo.
+
+El tipo de procedimiento solo aporta el **formato por defecto**: los rótulos con
+que arranca el cuadro y la clase de cada uno («linea», «parrafo» o «lista»). Esa
+clase se conserva aunque el usuario reescriba la línea, y el catálogo de tipos
+nunca se modifica al editar un recuadro.
+
+La fecha va aparte (campo con botón de calendario).
 """
 import re
 
@@ -26,6 +29,16 @@ def rotulo_visible(etq: str) -> str:
     return _SUFIJO_DUP.sub("", str(etq))
 
 
+def clave_rotulo(etq: str) -> str:
+    """Clave para comparar rótulos (sin el sufijo «(2)», sin mayúsculas ni espacios de más)."""
+    return " ".join(rotulo_visible(etq).split()).lower()
+
+
+def clases_de(defs) -> dict:
+    """{clave de rótulo: clase} a partir de unos campos (el formato del tipo)."""
+    return {clave_rotulo(e): c for e, c in (defs or [])}
+
+
 def _bloque(etq: str, clase: str, valor) -> str:
     rot = rotulo_visible(etq)
     valor = str(valor or "").strip("\n")
@@ -39,37 +52,8 @@ def render(defs, campos: dict) -> str:
     return "\n\n".join(_bloque(e, c, campos.get(e, "")) for e, c in defs)
 
 
-# ── Modo fijo ────────────────────────────────────────────────────────────────
-def marcas_fijo(texto: str, defs):
-    """[(inicio, fin)] de cada rótulo esperado (en orden, al comienzo de línea)
-    o None si falta alguno o hay texto antes del primero."""
-    pos, marcas = 0, []
-    for e, _ in defs:
-        m = re.compile("^" + re.escape(rotulo_visible(e)) + ":", re.M).search(texto, pos)
-        if not m:
-            return None
-        marcas.append((m.start(), m.end()))
-        pos = m.end()
-    if marcas and texto[:marcas[0][0]].strip():
-        return None
-    return marcas
-
-
-def parse_fijo(texto: str, defs):
-    """{etiqueta: valor} o None si la estructura de rótulos no está íntegra."""
-    marcas = marcas_fijo(texto, defs)
-    if marcas is None:
-        return None
-    campos = {}
-    for i, (e, _) in enumerate(defs):
-        fin = marcas[i + 1][0] if i + 1 < len(marcas) else len(texto)
-        campos[e] = texto[marcas[i][1]:fin].strip()
-    return campos
-
-
-# ── Modo libre ───────────────────────────────────────────────────────────────
-def marcas_libre(texto: str):
-    """[(inicio, fin)] de los rótulos de las líneas «Rótulo: …»."""
+def marcas(texto: str):
+    """[(inicio, fin)] de los rótulos de las líneas «Rótulo: …» (para la negrita)."""
     out, off = [], 0
     for ln in texto.split("\n"):
         m = _ETQ.match(ln)
@@ -80,8 +64,12 @@ def marcas_libre(texto: str):
     return out
 
 
-def parse_libre(texto: str):
-    """(defs, campos) a partir de un texto libre."""
+def parse(texto: str, clases=None):
+    """(defs, campos) a partir del texto del cuadro.
+
+    `clases` ({clave de rótulo: clase}) conserva el formato por defecto del tipo
+    para sus rótulos; los rótulos nuevos se deducen de cómo están escritos."""
+    clases = clases or {}
     defs, campos, actual, previo = [], {}, None, []
     for ln in texto.split("\n"):
         m = _ETQ.match(ln)
@@ -91,8 +79,10 @@ def parse_libre(texto: str):
             while etq in campos:
                 etq, k = f"{base} ({k})", k + 1
             resto = m.group(2).strip()
-            clase = ("linea" if base.upper() in LINEA
-                     else ("parrafo" if resto else "lista"))
+            clase = clases.get(clave_rotulo(base))
+            if clase is None:
+                clase = ("linea" if base.upper() in LINEA
+                         else ("parrafo" if resto else "lista"))
             defs.append((etq, clase))
             campos[etq] = resto
             actual = etq

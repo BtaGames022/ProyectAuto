@@ -153,6 +153,7 @@ Resultado esperado, una línea por prueba:
 ```
 OK     roundtrip_docx.py
 OK     integracion_docx.py
+OK     detalle_libre_test.py
 OK     smoke_recuadros.py
 OK     pptx_export_test.py
 OK     homi_d_test.py
@@ -183,6 +184,7 @@ Cada una imprime `OK` al final si todo salió bien.
 |---|---|
 | `roundtrip_docx` | Importar un Word, modificarlo y reescribirlo sin perder el formato; sin cambios el XML queda idéntico. |
 | `integracion_docx` | Flujo completo App y Word: importar, editar una celda o un recuadro y comprobar que el guardado automático llega al archivo. |
+| `detalle_libre_test` | Cuadro «Detalle» sin interfaz: agregar un rótulo a mano (sale como campo propio, no pegado al anterior), borrarlo o sobrescribirlo, y que la clase del tipo («linea», «parrafo», «lista») se conserve. |
 | `smoke_recuadros` | Sección X (crear, duplicar, casilla PPT) y exportación a Word y PowerPoint. |
 | `pptx_export_test` | El exportador de PowerPoint sin interfaz: sin restos de la semana de la plantilla (tampoco en tablas sin datos), textos con fecha, las tablas IV y IX y el comparativo III-D, marcos de foto (en su posición, sin marcos vacíos, fotos perdidas), tablas largas que deben caber en la lámina y rechazo de plantillas antiguas. |
 | `homi_d_test` | III-D (comparativo interanual): importación desde la tabla del Word y escritura de vuelta. |

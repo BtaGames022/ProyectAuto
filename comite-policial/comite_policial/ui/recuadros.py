@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from comite_policial.config.theme import *
 from comite_policial.config.catalogos import *
+from comite_policial.core.detalle import clave_rotulo
 from comite_policial.core.fechas import fecha_corta
 from comite_policial.core.recuadros import (
     TIPO_DEFECTO, TIPO_IMPORTADO, CLAVES_META, nuevo_recuadro, campos_def,
@@ -232,7 +233,8 @@ class RecuadrosMixin(DetalleMixin):
         self._rec_tipo_escrito()
 
     def _rec_tipo_escrito(self):
-        """El usuario escribió un tipo: si es distinto al catálogo, habilita edición libre solo para este recuadro."""
+        """El usuario escribió un tipo: si no está en el catálogo, vale solo para
+        este recuadro (no se agrega a la lista ni cambia ningún formato guardado)."""
         n = " ".join(self.rv_tipo.get().split())
         if not n:
             self.rv_tipo.set(self._rec_tipo_valido())
@@ -249,14 +251,21 @@ class RecuadrosMixin(DetalleMixin):
         self._rec_tipo_ok = n
         self._rec_det_modo_libre()
         self._rec_preview()
-        self.v_status.set(f"Tipo «{n}» (solo este recuadro): puedes editar todo el cuadro de detalle")
+        self.v_status.set(f"Tipo «{n}»: vale solo para este recuadro, no se agrega a la lista de tipos")
 
     def _rec_cambiar_tipo(self):
-        """Cambia los campos conservando lo ya escrito en los que coinciden."""
+        """Pone los rótulos del tipo, conservando lo ya escrito (también los campos
+        que el usuario agregó a mano, que se mantienen al final)."""
         previos = self._rec_valores_campos()
+        anteriores = self._rec_defs_actuales() if hasattr(self, "_rec_texto") else []
         if self.rv_tipo.get() == TIPO_IMPORTADO and not self._rec_defs_imp:
             self.rv_tipo.set(TIPO_DEFECTO)
-        self._rec_construir_campos(previos)
+        defs = self._rec_defs_tipo(self._rec_tipo_valido())
+        propios = {clave_rotulo(e) for e, _ in defs}
+        defs = list(defs) + [(e, c) for e, c in anteriores
+                             if clave_rotulo(e) not in propios
+                             and str(previos.get(e, "")).strip()]
+        self._rec_construir_campos(previos, defs=defs)
         self._rec_preview()
 
     def _rec_elegir_fecha(self, entry):
@@ -326,8 +335,9 @@ class RecuadrosMixin(DetalleMixin):
             "campos": self._rec_valores_campos(),
             "fotos": list(self._rec_fotos),
         }
-        if rec["tipo"] == TIPO_IMPORTADO or rec["tipo"] not in TIPOS_RECUADRO or getattr(self, "_rec_det_libre", False):
-            rec["defs"] = [list(d) for d in self._rec_defs_actuales()]
+        # el cuadro es de edición libre: el recuadro lleva siempre sus propios
+        # campos, sin tocar el formato que el tipo guarda en el catálogo
+        rec["defs"] = [list(d) for d in self._rec_defs_actuales()]
         return rec
 
     def _rec_cargar_form(self, rec: dict):

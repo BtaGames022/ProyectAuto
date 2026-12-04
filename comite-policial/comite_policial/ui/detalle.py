@@ -1,17 +1,21 @@
-"""Editor del detalle del recuadro: fecha con calendario + un cuadro de texto como el del Word."""
+"""Editor del detalle del recuadro: fecha con calendario + un cuadro de texto como el del Word.
+
+El cuadro es siempre de edición libre: se puede agregar, cambiar, sobrescribir o
+borrar cualquier rótulo, incluidos los que trae el tipo de procedimiento. Lo que
+el tipo aporta es el formato por defecto (con qué rótulos arranca el cuadro y la
+clase de cada uno), y ese formato no se altera por editar un recuadro.
+"""
 import tkinter as tk
 
 from comite_policial.config.catalogos import TIPOS_RECUADRO
 from comite_policial.config.theme import *
-from comite_policial.core.detalle import (
-    marcas_fijo, marcas_libre, parse_fijo, parse_libre, render)
+from comite_policial.core.detalle import clases_de, marcas, parse, render
 from comite_policial.core.recuadros import TIPO_DEFECTO, TIPO_IMPORTADO
 from comite_policial.ui.widgets import Boton
 
-AYUDA_FIJO = ("Escribe a continuación de cada rótulo. Los rótulos en negrita son del "
-              "formato de este tipo y no se pueden borrar.")
-AYUDA_LIBRE = ("Tipo libre: puedes escribir y modificar todo el cuadro. Una línea "
-               "«Rótulo: texto» crea un campo en negrita.")
+AYUDA = ("Escribe a continuación de cada rótulo. Puedes agregar, cambiar o borrar "
+         "cualquiera: una línea «Rótulo: texto» crea un campo en negrita y borrar "
+         "la línea lo quita. Al elegir de nuevo el tipo vuelven sus rótulos.")
 
 
 class _Campo:
@@ -42,10 +46,6 @@ class _Campo:
 class DetalleMixin:
 
     # ── Tipos ────────────────────────────────────────────────────────────────
-    @staticmethod
-    def _rec_es_libre(tipo: str) -> bool:
-        return tipo not in TIPOS_RECUADRO
-
     def _rec_defs_tipo(self, tipo: str) -> list:
         """Campos (etiqueta, clase) que define el tipo, sin mirar lo escrito."""
         if tipo == TIPO_IMPORTADO or tipo not in TIPOS_RECUADRO:
@@ -53,8 +53,8 @@ class DetalleMixin:
         return [tuple(d) for d in TIPOS_RECUADRO.get(tipo, [])]
 
     def _rec_defs_actuales(self) -> list:
-        """Campos del formulario tal como están ahora (en modo libre, los del texto)."""
-        if getattr(self, "_rec_det_libre", False) and hasattr(self, "_rec_texto"):
+        """Campos del formulario tal como están ahora (los que haya en el cuadro)."""
+        if hasattr(self, "_rec_texto"):
             defs = self._rec_det_leer()[0]
             fecha = [("Fecha", "linea")] if "Fecha" in self._rec_widgets else []
             return fecha + list(defs)
@@ -68,7 +68,7 @@ class DetalleMixin:
         self._rec_widgets = {}
         tipo = self._rec_tipo_valido()
         defs = [tuple(d) for d in (defs or self._rec_defs_tipo(tipo))]
-        self._rec_det_libre = self._rec_es_libre(tipo)
+        self._rec_det_libre = True       # el cuadro siempre es editable
         cf.grid_columnconfigure(1, weight=1)
 
         fila = 0
@@ -93,8 +93,7 @@ class DetalleMixin:
         caja.bind("<<Modified>>", self._rec_det_modificado)
         caja.bind("<Map>", self._rec_det_ajustar)
         self._rec_texto = caja
-        self._rec_det_ayuda = tk.StringVar(value=AYUDA_LIBRE if self._rec_det_libre
-                                           else AYUDA_FIJO)
+        self._rec_det_ayuda = tk.StringVar(value=AYUDA)
         tk.Label(cf, textvariable=self._rec_det_ayuda, bg=SURFACE, fg=INK_SOFT,
                  font=(FONT, SIZE_SMALL), anchor="w", justify="left", wraplength=620
                  ).grid(row=fila + 1, column=0, columnspan=3, sticky="w", pady=(4, 0))
@@ -106,8 +105,13 @@ class DetalleMixin:
             self._rec_widgets[e] = (_Campo(self, e, c), c)
 
     # ── Texto del cuadro ─────────────────────────────────────────────────────
+    def _rec_det_clases(self) -> dict:
+        """Clase por rótulo del formato en curso: así, reescribir una línea no
+        cambia si el campo es «linea», «parrafo» o «lista»."""
+        return clases_de(getattr(self, "_rec_det_defs", []))
+
     def _rec_det_poner(self, defs, campos):
-        """Escribe `campos` en el cuadro (carga programática, sin pasar por la guarda)."""
+        """Escribe `campos` en el cuadro (carga programática, sin disparar la vista previa)."""
         c = self._rec_texto
         texto = render(defs, campos)
         self._rec_det_ok = texto
@@ -127,20 +131,6 @@ class DetalleMixin:
             texto = c.get("1.0", "end-1c")
             if texto == self._rec_det_ok:
                 return
-            if not self._rec_det_libre and self.rv_tipo.get().strip() != self._rec_tipo_ok:
-                self._rec_tipo_escrito()
-            if (not self._rec_det_libre
-                    and parse_fijo(texto, self._rec_det_defs) is None):
-                # tocó un rótulo del formato: se deshace
-                cursor = c.index("insert")
-                c.delete("1.0", "end")
-                c.insert("1.0", self._rec_det_ok)
-                try:
-                    c.mark_set("insert", cursor)
-                except tk.TclError:
-                    pass
-                c.edit_modified(False)
-                return
             self._rec_det_ok = texto
             self._rec_det_estilo()
             self._rec_det_ajustar()
@@ -151,10 +141,7 @@ class DetalleMixin:
     def _rec_det_estilo(self):
         c = self._rec_texto
         c.tag_remove("etq", "1.0", "end")
-        texto = c.get("1.0", "end-1c")
-        marcas = (marcas_libre(texto) if self._rec_det_libre
-                  else marcas_fijo(texto, self._rec_det_defs)) or []
-        for ini, fin in marcas:
+        for ini, fin in marcas(c.get("1.0", "end-1c")):
             c.tag_add("etq", f"1.0+{ini}c", f"1.0+{fin}c")
 
     def _rec_det_ajustar(self, _e=None):
@@ -171,24 +158,22 @@ class DetalleMixin:
             pass
 
     def _rec_det_modo_libre(self):
-        """Pasa el cuadro a edición libre sin tocar su contenido (tipo recién escrito)."""
+        """El cuadro ya es libre; se mantiene por compatibilidad."""
         self._rec_det_libre = True
-        self._rec_det_ayuda.set(AYUDA_LIBRE)
+        self._rec_det_ayuda.set(AYUDA)
         self._rec_det_estilo()
 
     # ── Lectura ──────────────────────────────────────────────────────────────
     def _rec_det_leer(self):
-        """(defs, campos) del cuadro, sin la fecha."""
-        if not self._rec_det_libre and self.rv_tipo.get().strip() != self._rec_tipo_ok:
-            self._rec_tipo_escrito()
+        """(defs, campos) del cuadro, sin la fecha.
+
+        No toca el tipo escrito en el desplegable: leer el cuadro (lo hace la vista
+        previa en cada tecla) no debe rehacer el formulario a medio escribir."""
         texto = self._rec_texto.get("1.0", "end-1c")
-        if self._rec_det_libre:
-            if texto == self._rec_det_inicial and self._rec_det_orig:
-                defs, campos = self._rec_det_orig
-                return [d for d in defs if d[0] != "Fecha"], dict(campos)
-            defs, campos = parse_libre(texto)
-            return defs, campos
-        return self._rec_det_defs, parse_fijo(texto, self._rec_det_defs) or {}
+        if texto == self._rec_det_inicial and self._rec_det_orig:
+            defs, campos = self._rec_det_orig      # sin tocar: el formato del tipo, tal cual
+            return [d for d in defs if d[0] != "Fecha"], dict(campos)
+        return parse(texto, self._rec_det_clases())
 
     def _rec_valores_campos(self) -> dict:
         out = {}
@@ -203,8 +188,8 @@ class DetalleMixin:
         defs = list(defs)
         if all(e != etiqueta for e, _ in defs):
             defs.append((etiqueta, clase))
+        if all(e != etiqueta for e, _ in self._rec_det_defs):
+            self._rec_det_defs = list(self._rec_det_defs) + [(etiqueta, clase)]
         campos[etiqueta] = valor
-        if not self._rec_det_libre:
-            self._rec_det_defs = defs
         self._rec_det_poner(defs, campos)
         self._rec_preview_later()
