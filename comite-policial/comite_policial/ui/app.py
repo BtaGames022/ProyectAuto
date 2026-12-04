@@ -64,10 +64,7 @@ class App(ViewsMixin, RecuadrosMixin, ExtraViewsMixin, DocumentoMixin,
         aplicar_estilo(self)
         instalar_rueda(self)
         self._logos = (tk.PhotoImage(data=LOGO_AZUL), tk.PhotoImage(data=LOGO_BLANCO))
-        try:
-            self.iconphoto(True, self._logos[0])
-        except tk.TclError:
-            pass
+        self._aplicar_icono()
         self._apply_initial_geometry()
 
         hoy = datetime.date.today()
@@ -113,11 +110,33 @@ class App(ViewsMixin, RecuadrosMixin, ExtraViewsMixin, DocumentoMixin,
     def _cerrar(self):
         """Antes de salir se escribe en el Word lo que estuviera pendiente."""
         try:
+            if getattr(self, "_autosave_after", None):
+                self.after_cancel(self._autosave_after)
+                self._autosave_after = None
             if self._doc is not None and self._doc_after:
                 self.after_cancel(self._doc_after)
                 self._doc_guardar(auto=True)
         finally:
             self.destroy()
+
+    def _aplicar_icono(self):
+        import glob, sys
+        dirs = [settings.assets_dir, os.path.join(getattr(sys, '_MEIPASS', ''), 'assets')]
+        for d in dirs:
+            if not d or not os.path.isdir(d):
+                continue
+            cand = os.path.join(d, 'logo.ico')
+            icos = [cand] if os.path.isfile(cand) else sorted(glob.glob(os.path.join(d, '*.ico')))
+            if icos:
+                try:
+                    self.iconbitmap(default=icos[0])
+                    return
+                except tk.TclError:
+                    pass
+        try:
+            self.iconphoto(True, self._logos[0])
+        except tk.TclError:
+            pass
 
     def _apply_initial_geometry(self):
         """Ajusta el tamaño inicial según la pantalla (maximiza en notebooks)."""

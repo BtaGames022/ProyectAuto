@@ -3,10 +3,9 @@ import tkinter as tk
 
 from comite_policial.config.catalogos import TIPOS_RECUADRO
 from comite_policial.config.theme import *
-from comite_policial.core import tipos_personalizados
 from comite_policial.core.detalle import (
     marcas_fijo, marcas_libre, parse_fijo, parse_libre, render)
-from comite_policial.core.recuadros import TIPO_IMPORTADO
+from comite_policial.core.recuadros import TIPO_DEFECTO, TIPO_IMPORTADO
 from comite_policial.ui.widgets import Boton
 
 AYUDA_FIJO = ("Escribe a continuación de cada rótulo. Los rótulos en negrita son del "
@@ -45,12 +44,12 @@ class DetalleMixin:
     # ── Tipos ────────────────────────────────────────────────────────────────
     @staticmethod
     def _rec_es_libre(tipo: str) -> bool:
-        return tipo == TIPO_IMPORTADO or tipo in tipos_personalizados.PERSONALIZADOS
+        return tipo not in TIPOS_RECUADRO
 
     def _rec_defs_tipo(self, tipo: str) -> list:
         """Campos (etiqueta, clase) que define el tipo, sin mirar lo escrito."""
-        if tipo == TIPO_IMPORTADO:
-            return [tuple(d) for d in self._rec_defs_imp]
+        if tipo == TIPO_IMPORTADO or tipo not in TIPOS_RECUADRO:
+            return [tuple(d) for d in (self._rec_defs_imp or TIPOS_RECUADRO.get(TIPO_DEFECTO, []))]
         return [tuple(d) for d in TIPOS_RECUADRO.get(tipo, [])]
 
     def _rec_defs_actuales(self) -> list:

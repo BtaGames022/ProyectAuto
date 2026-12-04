@@ -39,61 +39,86 @@ DET_PREFS      = ["PREVMA", "PROLAD", "PROVPO", "PROSAN", "PRECOCEN", "JENACIBER
 _F, _L = ("Fecha", "linea"), ("Lugar", "linea")
 
 TIPOS_RECUADRO = {
-    "Detención / Infracción Ley 20.000 (MT-0)": [
-        _F, _L, ("Detenidos", "parrafo"), ("Diligencias", "parrafo"),
-        ("Droga incautada", "lista"), ("Especies incautadas", "lista"),
-        ("Dinero incautado", "lista"), ("Avalúo droga incautada", "lista"),
-        ("Resultados", "parrafo")],
-    "Concurrencia por muerte / suicidio": [
-        _F, _L, ("Víctima", "parrafo"), ("Hechos", "parrafo"),
-        ("Diligencias", "parrafo")],
-    "Homicidio / Lesiones graves": [
-        _F, _L, ("Detenido", "parrafo"), ("Víctima", "parrafo"),
+    "Otro (Formato Libre)": [
+        _F, _L, ("Diligencias", "parrafo"), ("Resultados", "parrafo")],
+    "Homicidios / Lesiones graves": [
+        _F, _L, ("Detenidos", "parrafo"), ("Victima", "parrafo"),
         ("Hechos", "parrafo"), ("Diligencias", "parrafo"),
         ("Resultados", "parrafo")],
-    "Delitos sexuales": [
-        _F, _L, ("Víctima", "parrafo"), ("Detenido", "parrafo"),
+    "Delitos Sexuales": [
+        _F, _L, ("Victima", "parrafo"), ("Detenidos", "parrafo"),
         ("Hechos", "parrafo"), ("Diligencias", "parrafo"),
         ("Resultados", "parrafo")],
     "Denuncia / Amenaza": [
         _F, _L, ("Hechos", "parrafo"), ("Diligencia", "parrafo"),
         ("Resultados", "parrafo")],
-    "Fiscalización migratoria": [
-        _F, _L, ("Diligencias", "parrafo"), ("Resultados", "lista")],
-    "Hallazgo / Recuperación de vehículo": [
-        _F, _L, ("Diligencia", "parrafo"), ("Especies recuperadas", "lista"),
-        ("Avalúo de las especies recuperadas", "lista"),
-        ("Resultados", "parrafo")],
+    "Concurrencia por Muerte / Suicidio": [
+        _F, _L, ("Victima", "parrafo"), ("Hechos", "parrafo"),
+        ("Diligencia", "parrafo"), ("Resultados", "parrafo")],
+    "Fiscalización Migratoria": [
+        _F, _L, ("Diligencia", "parrafo"), ("Resultados", "lista")],
+    "Hallazgo / Recuperación de Vehículos": [
+        _F, _L, ("Especies recuperadas", "lista"),
+        ("Avaluó de las especies recuperadas", "lista"),
+        ("Diligencia", "parrafo"), ("Resultados", "parrafo")],
     "Operativo con incautación de especies": [
         _F, _L, ("Detenidos", "parrafo"), ("Diligencias", "parrafo"),
         ("Especies incautadas", "lista"),
-        ("Avalúos de las especies incautadas", "lista"),
+        ("Avaluó de las especies incautadas", "lista"),
         ("Resultados", "parrafo")],
-    "Otro (formato libre)": [
-        _F, _L, ("Hechos", "parrafo"), ("Diligencias", "parrafo"),
-        ("Resultados", "parrafo")],
+    "Concurrencia Maltrato Animal": [
+        _F, _L, ("Detenidos", "parrafo"), ("Hechos", "parrafo"),
+        ("Diligencias", "parrafo"), ("Resultados", "parrafo")],
 }
 
 UNIDADES_RECUADRO = [
-    "Brigada de Investigación Criminal Villa Alemana",
-    "Brigada de Investigación Criminal Valparaíso",
-    "Brigada de Investigación Criminal Viña del Mar",
-    "Brigada de Investigación Criminal Quillota",
-    "Brigada de Investigación Criminal La Calera",
-    "Brigada de Investigación Criminal Quintero",
-    "Brigada de Investigación Criminal Los Andes",
-    "Brigada de Investigación Criminal San Felipe",
-    "Brigada de Homicidios Valparaíso",
-    "Brigada de Homicidios San Antonio",
-    "Brigada de Robos Valparaíso",
-    "Brigada Investigadora de Delitos Sexuales San Antonio",
-    "Brigada Investigadora de Delitos Sexuales Valparaíso",
-    "Brigada Investigadora de Delitos contra el Medio Ambiente y Patrimonio Cultural Valparaíso",
-    "Brigada Investigadora de Delitos en Recintos Portuarios Valparaíso",
-    "Departamento de Migraciones y Policía Internacional Valparaíso",
-    "Departamento de Migraciones y Policía Internacional Quintero",
-    "Departamento de Migraciones Isla de Pascua",
-    "Sección Migraciones y Policía Internacional San Antonio",
+    # V Región Policial
+    "LABORATORIO DE CRIMINALISTICA REGIONAL DE VALPARAISO",
+    # Prefectura Provincial Valparaíso
+    "BRIGADA DE INVESTIGACION DE DELITOS SEXUALES VALPARAISO",
+    "BRIGADA INVESTIGADORA DE LAVADO DE ACTIVOS VALPARAISO",
+    "BRIGADA DE INVESTIGACION CRIMINAL VALPARAISO",
+    "BRIGADA DE ROBOS VALPARAISO",
+    "BRIGADA INVESTIGADORA DE DELITOS PORTUARIOS VALPARAISO",
+    "BRIGADA INVESTIGADORA DE DELITOS ECONOMICOS VALPARAISO",
+    "BRIGADA INVESTIGADORA DE DELITOS CONTRA EL MEDIO AMBIENTE Y PATRIMONIO CULTURAL VALPARAISO",
+    "BRIGADA DE HOMICIDIOS VALPARAISO",
+    "BRIGADA ANTINARCOTICOS CONTRA EL CRIMEN ORGANIZADO VALPARAISO",
+    "BRIGADA INVESTIGADORA DEL CIBERCRIMEN",
+    "DEPARTAMENTO DE MIGRACIONES Y POLICIA INTERNACIONAL VALPARAISO",
+    # Prefectura Viña del Mar
+    "BRIGADA DE INVESTIGACION CRIMINAL VIÑA DEL MAR",
+    "BRIGADA DE INVESTIGACION CRIMINAL VILLA ALEMANA",
+    "BRIGADA DE INVESTIGACION CRIMINAL QUILPUE",
+    "BRIGADA DE INVESTIGACION CRIMINAL LIMACHE",
+    "BRIGADA DE INVESTIGACION CRIMINAL QUILLOTA",
+    "BRIGADA DE INVESTIGACION CRIMINAL CALERA",
+    "BRIGADA ANTINARCOTICOS CONTRA EL CRIMEN ORGANIZADO CALERA",
+    "BRIGADA DE INVESTIGACION CRIMINAL QUINTERO",
+    "BRIGADA DE ROBOS CON-CON",
+    "DEPARTAMENTO DE MIGRACIONES Y POLICIA INTERNACIONAL VIÑA DEL MAR",
+    # Prefectura Provincial San Antonio
+    "BRIGADA DE INVESTIGACION DE DELITOS SEXUALES SAN ANTONIO",
+    "BRIGADA INVESTIGADORA DE DELITOS ECONOMICOS SAN ANTONIO",
+    "BRIGADA DE HOMICIDIOS SAN ANTONIO",
+    "BRIGADA DE ROBOS SAN ANTONIO",
+    "BRIGADA DE INVESTIGACION CRIMINAL SAN ANTONIO",
+    "BRIGADA ANTINARCOTICOS CONTRA EL CRIMEN ORGANIZADO SAN ANTONIO",
+    "DEPARTAMENTO DE MIGRACIONES Y POLICIA INTERNACIONAL SAN ANTONIO",
+    # Prefectura Provincial Los Andes
+    "BRIGADA DE INVESTIGACION DE DELITOS SEXUALES LOS ANDES",
+    "BRIGADA INVESTIGADORA DE DELITOS ECONOMICOS LOS ANDES",
+    "BRIGADA DE HOMICIDIOS LOS ANDES",
+    "BRIGADA DE ROBOS LOS ANDES",
+    "BRIGADA DE INVESTIGACION CRIMINAL LOS ANDES",
+    "BRIGADA DE INVESTIGACION CRIMINAL SAN FELIPE",
+    "BRIGADA DE INVESTIGACION CRIMINAL LA LIGUA",
+    "BRIGADA DE INVESTIGACION CRIMINAL COSTA NORTE",
+    "BRIGADA ANTINARCOTICOS CONTRA EL CRIMEN ORGANIZADO LOS ANDES",
+    "DEPARTAMENTO DE MIGRACIONES Y POLICIA INTERNACIONAL LOS ANDES",
+    # Prefectura Provincial Isla de Pascua
+    "BRIGADA DE INVESTIGACION CRIMINAL ISLA DE PASCUA",
+    "DEPARTAMENTO DE MIGRACIONES Y POLICIA INTERNACIONAL ISLA DE PASCUA",
 ]
 
 GRUPOS_RECUADRO = ["", "Grupo MT-0"]

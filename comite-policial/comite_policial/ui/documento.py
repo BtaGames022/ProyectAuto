@@ -1,15 +1,17 @@
 """Importación del informe .docx y sincronización de los cambios hacia el documento."""
 import datetime
+import json
 import os
 import shutil
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from comite_policial.config.settings import settings
 from comite_policial.config.theme import *
-from comite_policial.core import tipos_personalizados
 from comite_policial.docio.importador import importar
 from comite_policial.docio.escritor import escribir
 from comite_policial.ui.widgets import Boton
+
+AUTOSAVE_MS = 4 * 60 * 1000  # 4 minutos
 
 # clave del documento -> atributo (Treeview) de la aplicación
 TREES = {
@@ -42,9 +44,11 @@ class DocumentoMixin:
     def _doc_init(self):
         self._doc = None               # dict con path, bytes base y estado importado
         self._doc_after = None
+        self._autosave_after = None
         self._importando = False
         self.v_sync = tk.BooleanVar(value=True)
         self.v_docname = tk.StringVar(value="Sin documento importado")
+        self._autosave_programar()
 
     # ── Interfaz (panel fijo al pie del menú lateral) ────────────────────────
     def _build_doc_panel(self, sb):
@@ -114,10 +118,6 @@ class DocumentoMixin:
 
         self._doc = {"path": ruta, "bytes": base, "import": estado}
         self._doc_aplicar(estado)
-        # formatos de concurrencia que la app aún no tenía: quedan como opciones
-        nuevos_tipos = tipos_personalizados.registrar(estado["recuadros"])
-        if nuevos_tipos:
-            self._rec_tipos_refrescar()
         self.v_docname.set(f"Documento: {os.path.basename(ruta)}")
         self._switch("armas")
         n_t = len(estado["tablas"]); n_r = len(estado["recuadros"])
@@ -127,9 +127,6 @@ class DocumentoMixin:
                f"Los cambios que hagas en la aplicación se escribirán en:\n{ruta}\n\n")
         if respaldo:
             msg += f"Respaldo del original:\n{respaldo}\n\n"
-        if nuevos_tipos:
-            msg += ("Se agregaron como opciones nuevas de concurrencia:\n• "
-                    + "\n• ".join(nuevos_tipos) + "\n\n")
         if faltan:
             msg += ("No se encontraron en el documento (quedan con sus valores "
                     "actuales y no se escriben en el Word):\n• " + "\n• ".join(faltan))
@@ -160,6 +157,8 @@ class DocumentoMixin:
             if "homi_d" in estado["tablas"]:
                 self._recalc_homi_d()      # la variación por fila no viene en el Word
             self.v_serv_fechas.set(estado.get("servicio_fechas", ""))
+            if hasattr(self, "v_serv_pptx") and estado.get("tablas"):
+                self.v_serv_pptx.set("servicio_ext" in estado["tablas"])
             if estado.get("nota_sintetica"):
                 self.txt_nota_sint.delete("1.0", "end")
                 self.txt_nota_sint.insert("1.0", estado["nota_sintetica"])
@@ -196,6 +195,7 @@ class DocumentoMixin:
             "recuadros": self.recuadros,
             "texto_x": self.txt_x.get("1.0", "end-1c"),
             "servicio_fechas": self.v_serv_fechas.get().strip(),
+            "servicio_en_doc": bool(self.v_serv_pptx.get()) if hasattr(self, "v_serv_pptx") else True,
         }
 
     # ── Sincronización ───────────────────────────────────────────────────────
@@ -231,3 +231,32 @@ class DocumentoMixin:
             self.v_status.set(f"Error al guardar en el documento: {exc}")
             if not auto:
                 messagebox.showerror("Error al guardar", f"{type(exc).__name__}: {exc}")
+
+    def _autosave_programar(self):
+        if self._autosave_after:
+            try:
+                self.after_cancel(self._autosave_after)
+            except tk.TclError:
+                pass
+        try:
+            self._autosave_after = self.after(AUTOSAVE_MS, self._autosave_ejecutar)
+        except tk.TclError:
+            self._autosave_after = None
+
+    def _autosave_ejecutar(self):
+        self._autosave_after = None
+        try:
+            if hasattr(self, "recuadros") and hasattr(self, "txt_x"):
+                os.makedirs(settings.output_dir, exist_ok=True)
+                ruta_auto = os.path.join(settings.output_dir, "autosave_estado.json")
+                with open(ruta_auto, "w", encoding="utf-8") as fh:
+                    json.dump(self._doc_estado(), fh, ensure_ascii=False, indent=2)
+            if self._doc is not None:
+                self._doc_guardar(auto=True)
+            elif hasattr(self, "v_status"):
+                self.v_status.set(
+                    f"Autoguardado local ({datetime.datetime.now():%H:%M:%S})")
+        except Exception:
+            pass
+        finally:
+            self._autosave_programar()

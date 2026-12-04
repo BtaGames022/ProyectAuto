@@ -547,3 +547,164 @@ def tree_with_scroll(parent, cols, widths=None, height=8,
     wrap.grid_rowconfigure(0, weight=1)
     wrap.grid_columnconfigure(0, weight=1)
     return tree
+
+
+def _norm_busqueda(texto: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(texto or ""))
+    return " ".join("".join(c for c in s if unicodedata.category(c) != "Mn").lower().split())
+
+
+def instalar_busqueda_combo(cb: ttk.Combobox, get_values=None, on_select=None):
+    """Habilita búsqueda en vivo al escribir en un ttk.Combobox sin perder el foco."""
+    base = list(cb.cget("values"))
+    if get_values is None:
+        get_values = lambda: base
+    estado = {"pop": None, "lb": None, "eligiendo": False, "hide_id": None}
+    ignorar = {
+        "Up", "Down", "Left", "Right", "Return", "Escape", "Tab",
+        "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R",
+        "Home", "End", "Prior", "Next", "Caps_Lock",
+    }
+
+    def filtrar(texto: str):
+        todos = [v for v in get_values()]
+        q = _norm_busqueda(texto)
+        if not q:
+            return todos, todos
+        pref = [v for v in todos if v and _norm_busqueda(v).startswith(q)]
+        sub = [v for v in todos if v and q in _norm_busqueda(v) and v not in pref]
+        return pref + sub, todos
+
+    def cerrar(_e=None):
+        if estado["hide_id"]:
+            try:
+                cb.after_cancel(estado["hide_id"])
+            except tk.TclError:
+                pass
+            estado["hide_id"] = None
+        pop = estado["pop"]
+        estado["pop"] = None
+        estado["lb"] = None
+        if pop is not None:
+            try:
+                pop.destroy()
+            except tk.TclError:
+                pass
+
+    def elegir(valor: str):
+        estado["eligiendo"] = True
+        cerrar()
+        cb.set(valor)
+        try:
+            cb.icursor("end")
+        except tk.TclError:
+            pass
+        if on_select:
+            on_select()
+        estado["eligiendo"] = False
+
+    def mostrar_popup(items: list):
+        if not items or not cb.winfo_ismapped():
+            cerrar()
+            return
+        if estado["pop"] is None:
+            pop = tk.Toplevel(cb)
+            pop.wm_overrideredirect(True)
+            try:
+                pop.attributes("-topmost", True)
+            except tk.TclError:
+                pass
+            marco = tk.Frame(pop, bg=LINE_STRONG, bd=0)
+            marco.pack(fill="both", expand=True)
+            lb = tk.Listbox(
+                marco, bg=SURFACE, fg=INK, selectbackground=NAVY,
+                selectforeground="#FFFFFF", font=(FONT, SIZE_BASE),
+                relief="flat", bd=0, activestyle="none", takefocus=0,
+                exportselection=False,
+            )
+            lb.pack(fill="both", expand=True, padx=1, pady=1)
+
+            def al_clic(ev):
+                estado["eligiendo"] = True
+                idx = lb.nearest(ev.y)
+                if 0 <= idx < lb.size():
+                    elegir(lb.get(idx))
+                return "break"
+
+            lb.bind("<ButtonPress-1>", al_clic)
+            estado["pop"] = pop
+            estado["lb"] = lb
+        else:
+            pop, lb = estado["pop"], estado["lb"]
+
+        lb.delete(0, "end")
+        for it in items:
+            lb.insert("end", it)
+        lb.configure(height=min(8, len(items)))
+        cb.update_idletasks()
+        x = cb.winfo_rootx()
+        y = cb.winfo_rooty() + cb.winfo_height()
+        w = max(cb.winfo_width(), 220)
+        pop.wm_geometry(f"{w}x{min(8, len(items)) * 24 + 4}+{x}+{y}")
+
+    def al_tecla(ev):
+        if ev.keysym == "Escape":
+            cerrar()
+            return
+        if ev.keysym == "Down" and estado["lb"] is not None and estado["lb"].size() > 0:
+            lb = estado["lb"]
+            sel = lb.curselection()
+            nxt = 0 if not sel else min(sel[0] + 1, lb.size() - 1)
+            lb.selection_clear(0, "end")
+            lb.selection_set(nxt)
+            lb.see(nxt)
+            return
+        if ev.keysym == "Up" and estado["lb"] is not None and estado["lb"].size() > 0:
+            lb = estado["lb"]
+            sel = lb.curselection()
+            prv = 0 if not sel else max(sel[0] - 1, 0)
+            lb.selection_clear(0, "end")
+            lb.selection_set(prv)
+            lb.see(prv)
+            return
+        if ev.keysym == "Return" and estado["lb"] is not None:
+            lb = estado["lb"]
+            sel = lb.curselection()
+            if sel:
+                elegir(lb.get(sel[0]))
+                return "break"
+            cerrar()
+            return
+        if ev.keysym in ignorar:
+            return
+        txt = cb.get()
+        filtrados, todos = filtrar(txt)
+        cb.configure(values=filtrados if filtrados else todos)
+        if _norm_busqueda(txt) and filtrados:
+            mostrar_popup(filtrados)
+        else:
+            cerrar()
+
+    def al_desplegar():
+        cerrar()
+        txt = cb.get()
+        filtrados, todos = filtrar(txt)
+        exacto = any(_norm_busqueda(txt) == _norm_busqueda(v) for v in todos if v)
+        cb.configure(values=todos if (not _norm_busqueda(txt) or exacto or not filtrados) else filtrados)
+
+    def al_salir(_ev=None):
+        if estado["hide_id"]:
+            try:
+                cb.after_cancel(estado["hide_id"])
+            except tk.TclError:
+                pass
+        estado["hide_id"] = cb.after(140, lambda: None if estado["eligiendo"] else cerrar())
+
+    cb.configure(postcommand=al_desplegar)
+    cb.bind("<KeyRelease>", al_tecla, add="+")
+    cb.bind("<<ComboboxSelected>>", lambda e: cerrar(), add="+")
+    cb.bind("<FocusOut>", al_salir, add="+")
+    cb._busqueda_estado = estado
+    cb._busqueda_filtrar = filtrar
+    return cb

@@ -206,6 +206,74 @@ def _aplicar_recuadros(doc, rec_rows, recuadros):
             doc.add_paragraph()
 
 
+def _quitar_servicio_ext(doc, segs):
+    seg = segs.pop("servicio_ext", None)
+    if seg is not None and seg.tbl.getparent() is not None:
+        seg.tbl.getparent().remove(seg.tbl)
+    for p in list(doc.element.body.iter(W_P)):
+        if "SERVICIO ESPECIAL DE FISCALIZACION" in norm(par_text(p)):
+            if p.getparent() is not None:
+                p.getparent().remove(p)
+            break
+
+
+def _insertar_servicio_ext(doc, rec_rows, fechas: str, datos: dict):
+    from docx.shared import Pt, RGBColor
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    cols = [
+        "UNIDAD", "FISCALIZACIÓN", "FISCALIZADOS O CONSULTADOS", "DENUNCIADOS",
+        "NOTIFICACIÓN DE EXPULSIÓN", "DETENIDOS", "EXTENA", "TOTAL DENUNCIADOS",
+        "NACIONALIDAD DENUNCIADOS",
+    ]
+    rows = [list(r) for r in (datos or {}).get("rows", [])] or [[""] * 9]
+    titulo = "IX. SERVICIO ESPECIAL DE FISCALIZACIÓN DE EXTRANJEROS"
+    if fechas:
+        titulo += f" {fechas}"
+
+    p_ref = None
+    for p in doc.element.body.iter(W_P):
+        if "CONCURRENCIAS Y DILIGENCIAS RELEVANTES" in norm(par_text(p)):
+            p_ref = p
+            break
+    if p_ref is None and rec_rows:
+        p_ref = rec_rows[0].getparent()
+
+    p_tit = doc.add_paragraph()
+    r_tit = p_tit.add_run(titulo)
+    r_tit.bold = True
+    r_tit.font.name = "Arial"
+    r_tit.font.size = Pt(11)
+    r_tit.font.color.rgb = RGBColor(0x00, 0x20, 0x60)
+
+    tbl = doc.add_table(rows=1 + len(rows), cols=9)
+    tbl.style = "Table Grid"
+    for ci, cab in enumerate(cols):
+        cell = tbl.cell(0, ci)
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run(cab)
+        run.bold = True
+        run.font.name = "Arial"
+        run.font.size = Pt(8)
+        run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+        shd = OxmlElement("w:shd")
+        shd.set(qn("w:fill"), "002060")
+        cell._tc.get_or_add_tcPr().append(shd)
+    for ri, fila in enumerate(rows, 1):
+        for ci in range(9):
+            val = str(fila[ci]) if ci < len(fila) else ""
+            cell = tbl.cell(ri, ci)
+            p = cell.paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT if ci in (0, 8) else WD_ALIGN_PARAGRAPH.CENTER
+            run = p.add_run(val)
+            run.font.name = "Arial"
+            run.font.size = Pt(8.5)
+
+    if p_ref is not None and p_ref.getparent() is not None:
+        p_ref.addprevious(p_tit._element)
+        p_ref.addprevious(tbl._element)
+
+
 # ── API ───────────────────────────────────────────────────────────────────────
 def escribir(base_bytes: bytes, estado: dict, estado_import: dict, destino: str):
     """Aplica `estado` (datos actuales de la app) sobre el documento base y lo
@@ -213,17 +281,26 @@ def escribir(base_bytes: bytes, estado: dict, estado_import: dict, destino: str)
     doc = abrir(base_bytes)
     segs, rec_rows = detectar(doc)
 
-    _aplicar_tablas(segs, estado.get("tablas", {}))
+    tablas = dict(estado.get("tablas", {}))
+    incluir_serv = estado.get("servicio_en_doc", True)
+    fechas = (estado.get("servicio_fechas") or "").strip()
+
+    if not incluir_serv:
+        tablas.pop("servicio_ext", None)
+        _quitar_servicio_ext(doc, segs)
+    elif "servicio_ext" not in segs and "servicio_ext" in tablas:
+        _insertar_servicio_ext(doc, rec_rows, fechas, tablas.pop("servicio_ext"))
+
+    _aplicar_tablas(segs, tablas)
     _aplicar_semana_turno(doc, _tablas_distintas(rec_rows),
                           estado.get("semana", ""), estado_import.get("semana", ""),
                           estado.get("turno", ""), estado_import.get("turno", ""))
 
-    fechas = estado.get("servicio_fechas")
-    if fechas is not None and fechas.strip() != estado_import.get("servicio_fechas", "").strip():
+    if incluir_serv and estado.get("servicio_fechas") is not None and fechas != estado_import.get("servicio_fechas", "").strip():
         for p in doc.element.body.iter(W_P):
             if "SERVICIO ESPECIAL DE FISCALIZACION" in norm(par_text(p)):
                 reemplazar_regex_par(p, SERV_FECHAS_RE,
-                                     lambda m: m.group(1) + fechas.strip())
+                                     lambda m: m.group(1) + fechas)
                 break
 
     texto_x = estado.get("texto_x")

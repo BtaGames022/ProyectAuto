@@ -4,7 +4,6 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from comite_policial.config.theme import *
 from comite_policial.config.catalogos import *
-from comite_policial.core import tipos_personalizados
 from comite_policial.core.fechas import fecha_corta
 from comite_policial.core.recuadros import (
     TIPO_DEFECTO, TIPO_IMPORTADO, CLAVES_META, nuevo_recuadro, campos_def,
@@ -32,7 +31,6 @@ class RecuadrosMixin(DetalleMixin):
         self._rec_fotos: list[str] = []  # fotos del recuadro (solo para el PowerPoint)
         self._rec_after = None
 
-        tipos_personalizados.cargar()   # formatos incorporados desde informes anteriores
         v = self._make_view("recuadros")
         section_title(v, "X", "Concurrencias y diligencias relevantes",
                       "una lámina por recuadro en el PowerPoint")
@@ -60,6 +58,7 @@ class RecuadrosMixin(DetalleMixin):
             ("Subir", lambda: self._rec_mover(-1), "secondary"),
             ("Bajar", lambda: self._rec_mover(1), "secondary"),
             ("Eliminar", self._rec_eliminar, "danger"),
+            ("Eliminar todos", self._rec_eliminar_todos, "danger"),
         ]:
             Boton(bar, txt, cmd, tipo, chico=True).pack(side="left", padx=(0, 6))
         Boton(bar, "Ninguna al PPT", lambda: self._rec_marcar_todas(False), "ghost",
@@ -97,22 +96,33 @@ class RecuadrosMixin(DetalleMixin):
                           values=list(TIPOS_RECUADRO) + [TIPO_IMPORTADO], width=40,
                           font=(FONT, SIZE_BASE))
         cb.pack(anchor="w", pady=(2, 10))
+        instalar_busqueda_combo(
+            cb,
+            get_values=lambda: list(TIPOS_RECUADRO) + [TIPO_IMPORTADO],
+            on_select=self._rec_cambiar_tipo,
+        )
         cb.bind("<<ComboboxSelected>>", lambda e: self._rec_cambiar_tipo())
         cb.bind("<Return>", lambda e: self._rec_tipo_escrito())
-        cb.bind("<FocusOut>", lambda e: self._rec_tipo_escrito())
+        cb.bind("<FocusOut>", lambda e: self.after(160, self._rec_tipo_al_salir))
         self._rec_cb = cb
 
         self._rec_lbl(izq, "Unidad / Brigada")
-        ttk.Combobox(izq, textvariable=self.rv_unidad, values=UNIDADES_RECUADRO,
-                     width=40, font=(FONT, SIZE_BASE)).pack(anchor="w", pady=(2, 10))
+        cb_uni = ttk.Combobox(izq, textvariable=self.rv_unidad, state="normal",
+                              values=UNIDADES_RECUADRO, width=40, font=(FONT, SIZE_BASE))
+        cb_uni.pack(anchor="w", pady=(2, 10))
+        instalar_busqueda_combo(cb_uni, get_values=lambda: list(UNIDADES_RECUADRO))
+        self._rec_unidad_cb = cb_uni
 
         fila = tk.Frame(izq, bg=SURFACE)
         fila.pack(anchor="w", fill="x", pady=(0, 10))
         c1 = tk.Frame(fila, bg=SURFACE)
         c1.pack(side="left", padx=(0, 12))
         self._rec_lbl(c1, "Grupo (opcional)")
-        ttk.Combobox(c1, textvariable=self.rv_grupo, values=GRUPOS_RECUADRO,
-                     width=22, font=(FONT, SIZE_BASE)).pack(pady=(2, 0))
+        cb_grp = ttk.Combobox(c1, textvariable=self.rv_grupo, state="normal",
+                              values=GRUPOS_RECUADRO, width=22, font=(FONT, SIZE_BASE))
+        cb_grp.pack(pady=(2, 0))
+        instalar_busqueda_combo(cb_grp, get_values=lambda: list(GRUPOS_RECUADRO))
+        self._rec_grupo_cb = cb_grp
         c2 = tk.Frame(fila, bg=SURFACE)
         c2.pack(side="left")
         self._rec_lbl(c2, "N.º detenidos")
@@ -202,34 +212,44 @@ class RecuadrosMixin(DetalleMixin):
         self._rec_cb.configure(values=list(TIPOS_RECUADRO) + [TIPO_IMPORTADO])
 
     def _rec_tipo_valido(self) -> str:
-        """Tipo del formulario; si el texto escrito aún no es un tipo, el último válido."""
-        n = self.rv_tipo.get().strip()
-        if n in TIPOS_RECUADRO or (n == TIPO_IMPORTADO and self._rec_defs_imp):
+        """Tipo del formulario; si está vacío, conserva el último válido."""
+        n = " ".join(self.rv_tipo.get().split())
+        if n == TIPO_IMPORTADO and not self._rec_defs_imp:
+            return self._rec_tipo_ok
+        if n:
             self._rec_tipo_ok = n
         return self._rec_tipo_ok
 
+    def _rec_tipo_al_salir(self):
+        est = getattr(self._rec_cb, "_busqueda_estado", None)
+        if est and (est.get("pop") is not None or est.get("eligiendo")):
+            return
+        try:
+            if self.focus_get() is self._rec_cb:
+                return
+        except tk.TclError:
+            pass
+        self._rec_tipo_escrito()
+
     def _rec_tipo_escrito(self):
-        """El usuario escribió un tipo: si no existe se crea con los campos actuales."""
+        """El usuario escribió un tipo: si es distinto al catálogo, habilita edición libre solo para este recuadro."""
         n = " ".join(self.rv_tipo.get().split())
         if not n:
             self.rv_tipo.set(self._rec_tipo_valido())
             return
-        if n == self._rec_tipo_valido():
-            return
         existente = next((t for t in list(TIPOS_RECUADRO) + [TIPO_IMPORTADO]
                           if t.lower() == n.lower()), None)
         if existente:                               # existe (quizá con otras mayúsculas)
-            self.rv_tipo.set(existente)
-            self._rec_cambiar_tipo()
+            if existente != self._rec_tipo_ok or self.rv_tipo.get() != existente:
+                self.rv_tipo.set(existente)
+                self._rec_tipo_ok = existente
+                self._rec_cambiar_tipo()
             return
-        defs = [tuple(d) for d in self._rec_defs_actuales()] or list(TIPOS_RECUADRO[TIPO_DEFECTO])
-        nombre = tipos_personalizados.agregar(n, defs)
-        self.rv_tipo.set(nombre)
-        self._rec_tipo_ok = nombre
-        self._rec_tipos_refrescar()
+        self.rv_tipo.set(n)
+        self._rec_tipo_ok = n
         self._rec_det_modo_libre()
         self._rec_preview()
-        self.v_status.set(f"Tipo «{nombre}» agregado: puedes editar todo el cuadro de detalle")
+        self.v_status.set(f"Tipo «{n}» (solo este recuadro): puedes editar todo el cuadro de detalle")
 
     def _rec_cambiar_tipo(self):
         """Cambia los campos conservando lo ya escrito en los que coinciden."""
@@ -306,7 +326,7 @@ class RecuadrosMixin(DetalleMixin):
             "campos": self._rec_valores_campos(),
             "fotos": list(self._rec_fotos),
         }
-        if rec["tipo"] == TIPO_IMPORTADO or getattr(self, "_rec_det_libre", False):
+        if rec["tipo"] == TIPO_IMPORTADO or rec["tipo"] not in TIPOS_RECUADRO or getattr(self, "_rec_det_libre", False):
             rec["defs"] = [list(d) for d in self._rec_defs_actuales()]
         return rec
 
@@ -395,8 +415,6 @@ class RecuadrosMixin(DetalleMixin):
             messagebox.showwarning("Falta la unidad",
                                    "Indica la unidad o brigada del recuadro.")
             return
-        if rec["tipo"] in tipos_personalizados.PERSONALIZADOS and rec.get("defs"):
-            tipos_personalizados.agregar(rec["tipo"], rec["defs"])
         if self._rec_idx is None:
             self.recuadros.append(rec)
             idx = len(self.recuadros) - 1
@@ -446,6 +464,20 @@ class RecuadrosMixin(DetalleMixin):
             self._rec_idx -= 1
         self._rec_refrescar_lista(min(i, len(self.recuadros) - 1))
         self._doc_cambio()
+
+    def _rec_eliminar_todos(self):
+        if not self.recuadros:
+            return
+        if not messagebox.askyesno(
+                "Eliminar todos los recuadros",
+                f"¿Eliminar los {len(self.recuadros)} recuadros registrados?\n\n"
+                "Al guardar en el documento Word, tampoco aparecerán."):
+            return
+        self.recuadros.clear()
+        self._rec_nuevo()
+        self._rec_refrescar_lista()
+        self._doc_cambio()
+        self.v_status.set("Todos los recuadros fueron eliminados")
 
     def _rec_mover(self, d):
         i = self._rec_seleccion()

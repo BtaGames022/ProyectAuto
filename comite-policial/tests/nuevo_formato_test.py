@@ -192,10 +192,17 @@ with tempfile.TemporaryDirectory() as tmp:
         assert serv[0][8].splitlines() == [
             "49 venezolanos", "5 haitianos", "7 colombianos",
             "4 argentinos", "1 ecuatoriano", "1 chileno"], serv[0][8]
-        # tipos nuevos disponibles en el desplegable
-        nuevos = set(TIPOS_RECUADRO) - antes
-        assert nuevos and nuevos <= set(a._rec_cb.cget("values")), nuevos
-        assert any("opciones nuevas de concurrencia" in c for c in cuadros), cuadros
+        # al importar NO se guardan automáticamente tipos nuevos en el .json
+        assert set(TIPOS_RECUADRO) == antes
+        assert not os.path.isfile(os.environ["COMITE_TIPOS_JSON"])
+        assert not any("opciones nuevas de concurrencia" in c for c in cuadros), cuadros
+        # búsqueda por nombre en Tipo de procedimiento, Unidad/Brigada y Grupo
+        f_tipo, _ = a._rec_cb._busqueda_filtrar("homicidio")
+        assert any("Homicidio" in x for x in f_tipo), f_tipo
+        f_uni, _ = a._rec_unidad_cb._busqueda_filtrar("con-con")
+        assert "BRIGADA DE ROBOS CON-CON" in f_uni, f_uni
+        f_grp, _ = a._rec_grupo_cb._busqueda_filtrar("mt")
+        assert "Grupo MT-0" in f_grp, f_grp
         # agregar y eliminar filas en Plantas (unidades) + guardar en Word
         a._switch("drogas"); a.update()
         a._add_drogas_p()
@@ -233,6 +240,24 @@ with tempfile.TemporaryDirectory() as tmp:
         prs_sin = Presentation(ruta_sin)
         assert len(prs_sin.slides) == len(prs_con.slides) - 1
         assert not any(sh.name == "T:servicio_ext" for sl in prs_sin.slides for sh in sl.shapes)
+        # la opción de Servicio Especial también se refleja en el Word
+        a._doc_guardar(auto=False)
+        r_sin = importar(copia)
+        assert "servicio_ext" not in r_sin["tablas"]
+        a.v_serv_pptx.set(True)
+        a._doc_guardar(auto=False)
+        r_con = importar(copia)
+        assert "servicio_ext" in r_con["tablas"]
+        # eliminar todos los recuadros registrados y reflejarlo en el Word
+        messagebox.askyesno = lambda *a, **k: True
+        a._rec_eliminar_todos()
+        assert a.recuadros == [] and len(a.t_rec.get_children()) == 0
+        a._doc_guardar(auto=False)
+        assert importar(copia)["recuadros"] == []
+        # autoguardado cada 4 minutos
+        from comite_policial.ui.documento import AUTOSAVE_MS
+        assert AUTOSAVE_MS == 4 * 60 * 1000
+        a._autosave_ejecutar()
     finally:
         a.destroy()
         for n in set(TIPOS_RECUADRO) - antes:

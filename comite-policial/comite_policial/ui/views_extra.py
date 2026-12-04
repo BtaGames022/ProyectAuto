@@ -87,8 +87,9 @@ class ExtraViewsMixin:
         self.v_serv_pptx = tk.BooleanVar(value=True)
         tk.Checkbutton(
             c0,
-            text="Incluir esta tabla (lámina de Servicio Especial) al exportar el PowerPoint",
-            variable=self.v_serv_pptx, bg=SURFACE, fg=INK, activebackground=SURFACE,
+            text="Incluir esta tabla (Servicio Especial de Fiscalización de Extranjeros) en Word y PowerPoint",
+            variable=self.v_serv_pptx, command=self._doc_cambio,
+            bg=SURFACE, fg=INK, activebackground=SURFACE,
             activeforeground=INK, selectcolor=SURFACE, font=(FONT, SIZE_BASE, "bold"),
             cursor="hand2"
         ).pack(anchor="w", pady=(10, 0))
