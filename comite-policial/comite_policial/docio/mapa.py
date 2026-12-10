@@ -59,8 +59,9 @@ def detectar(doc):
             continue
         # Recuadro de la sección X (IX en informes anteriores): filas de 2 celdas, derecha empieza con "Fecha"
         if len(r0) == 2 and all(len(phys_cells(r)) == 2 for r in rows):
-            if all(norm(cell_text(phys_cells(r)[1])).startswith("FECHA") for r in rows):
-                recuadros.extend(rows)
+            validas = [r for r in rows if norm(cell_text(phys_cells(r)[1])).startswith("FECHA")]
+            if validas:
+                recuadros.extend(validas)
             continue
         h, n = r0[0], len(r0)
         if h == "TIPO" and n == 3:
@@ -101,11 +102,11 @@ def detectar(doc):
             segs.setdefault("brisex", _escanear(tbl, "brisex", [0], 3))
         elif h.startswith("BANDAS DESARTICULADAS") and n == 4:
             segs.setdefault("bandas", _escanear(tbl, "bandas", [0], 4))
-        elif h == "DELITO" and n == 4:
+        elif h in ("DELITO", "DELITOS") and n == 4:
             segs.setdefault("det_a", _escanear(tbl, "det_a", [0], 4))
-        elif h == "PREFECTURA" and n == 4 and r0[3].startswith("SEMANA"):
+        elif h.startswith("PREFECTURA") and n == 4 and r0[3].startswith("SEMANA"):
             segs.setdefault("det_b", _escanear(tbl, "det_b", [0], 4))
-        elif h == "PREFECTURA" and n == 4 and "ANO" in r0[3]:
+        elif h.startswith("PREFECTURA") and n == 4 and "ANO" in r0[3]:
             segs.setdefault("det_c", _escanear(tbl, "det_c", [0], 4))
     return segs, recuadros
 

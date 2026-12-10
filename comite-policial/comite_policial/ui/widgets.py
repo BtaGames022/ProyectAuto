@@ -267,9 +267,12 @@ class EditableTree(ttk.Treeview):
             base = int(round(SIZE_BASE * max(px, 1.0) * 2.25))
             paso = int(round(SIZE_BASE * max(px, 1.0) * 1.35))
             max_ln = 1
-            for r in hijos:
-                for v in self.raw_values(r):
-                    max_ln = max(max_ln, str(v).count("\n") + 1)
+            if self._multiline_cols:
+                for r in hijos:
+                    vals = self.raw_values(r)
+                    for ci in self._multiline_cols:
+                        if ci < len(vals):
+                            max_ln = max(max_ln, str(vals[ci]).count("\n") + 1)
             alto = base if max_ln <= 1 else max(base, max_ln * paso + 10)
             ttk.Style().configure(self._style_name, rowheight=alto)
         except tk.TclError:
